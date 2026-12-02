@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         从夯到拉 · 网页拖拽排行榜
 // @namespace    local.drag.tier
-// @version      1.6.0
+// @version      1.6.1
 // @description  将网页图片、链接和选中文字拖入跨站保存的排行榜，导出 PNG
 // @match        http://*/*
 // @match        https://*/*
@@ -68,10 +68,14 @@
   let moving = null;
   const clean = value => String(value || '').trim().slice(0,200);
   function capture(element) {
+    const selected=window.getSelection();
+    if(selected && !selected.isCollapsed && selected.containsNode(element,true)){
+      const text=clean(selected.toString());
+      if(text)return {title:text,url:''};
+    }
     const img = element.closest('img') || element.querySelector('img');
     const url = img?.currentSrc || img?.src || getComputedStyle(element).backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
-    const selection = clean(window.getSelection()?.toString());
-    const title = clean(img?.alt || element.getAttribute('aria-label') || element.title || selection || element.innerText || (url ? '图片' : element.tagName));
+    const title = clean(img?.alt || element.getAttribute('aria-label') || element.title || element.innerText || (url ? '图片' : element.tagName));
     return {title, source:img, url: /^(https?:|blob:|data:image\/)/i.test(url || '') ? url : ''};
   }
   function thumbnail(image) {
@@ -94,7 +98,7 @@
       if (/^https?:/i.test(item.url)) {
         blob = await new Promise((resolve,reject)=>GM_xmlhttpRequest({
           method:'GET', url:item.url, responseType:'blob', timeout:15000,
-          headers:{Referer:item.referer || location.href.split(/[?#]/)[0]},
+          headers:{Referer:item.referer || location.origin+'/'},
           onload:r=>r.status>=200 && r.status<300 ? resolve(r.response) : reject(),
           onerror:reject, ontimeout:reject, onabort:reject
         }));
@@ -213,8 +217,9 @@
     const offset = candidate.querySelector('.items')?.scrollLeft || 0;
     main.replaceChildren(); candidate.replaceChildren();
     const all = entries();
-    [...levels(),'图片候选区'].forEach((name,position)=>{
-      const index = position === levels().length ? -1 : position;
+    const names=levels();
+    [...names,'图片候选区'].forEach((name,position)=>{
+      const index = position === names.length ? -1 : position;
       const row = document.createElement('article');
       row.dataset.row = index;
       const label = document.createElement('button');
@@ -339,15 +344,17 @@
     restore();
     if(e.button!==0 || e.target===host || !(e.target instanceof HTMLElement))return;
     const element=e.target;
-    if(element.closest('input,textarea,select,[contenteditable=true]'))return;
+    if(element.closest('input,textarea,select') || element.isContentEditable)return;
     if(e.altKey || element.matches('img') || getComputedStyle(element).backgroundImage.startsWith('url(')){
       forced={element,previous:element.getAttribute('draggable')}; element.draggable=true;
     }
   },true);
   window.addEventListener('pointerup',restore,true);
+  window.addEventListener('pointercancel',restore,true);
   window.addEventListener('dragstart',e=>{
-    if(e.target===host || !(e.target instanceof Element) || e.target.closest('input,textarea,[contenteditable=true]'))return;
-    moving=null; dragged=capture(e.target); open();
+    const element=e.target instanceof Element ? e.target : e.target?.parentElement;
+    if(!e.isTrusted || !element || element===host || element.closest('input,textarea') || element.isContentEditable)return;
+    moving=null; dragged=capture(element); open();
   },true);
   window.addEventListener('dragend',()=>{restore(); dragged=moving=null; clearMarker(panel); panel.querySelectorAll('.over').forEach(row=>row.classList.remove('over'));},true);
   window.addEventListener('focus',()=>{if(!panel.hidden)render();});
