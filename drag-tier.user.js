@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         从夯到拉 · 网页拖拽排行榜
 // @namespace    local.drag.tier
-// @version      1.9.0
+// @version      1.9.1
 // @description  将网页图片、链接和选中文字拖入跨站保存的排行榜，导出 PNG
 // @match        http://*/*
 // @match        https://*/*
@@ -12,6 +12,7 @@
 // @grant        GM_deleteValue
 // @grant        GM_xmlhttpRequest
 // @connect      *
+// @grant        GM_unregisterMenuCommand
 // @grant        GM_registerMenuCommand
 // ==/UserScript==
 (() => {
@@ -485,30 +486,84 @@
   addRow.onclick=()=>{
     const name=clean(prompt('新等级名称')); if(name){GM_setValue('levels',[...levels(),name]); render();}
   };
-  let forced=null;
-  function restore(){
-    if(!forced)return;
-    const {element,previous}=forced;
-    if(previous===null)element.removeAttribute('draggable'); else element.setAttribute('draggable',previous);
-    forced=null;
+  const autoShow=()=>GM_getValue('autoShowOnDrag',true);
+  let menuId;
+  function refreshDragMenu(){
+    if(menuId!=null)GM_unregisterMenuCommand(menuId);
+    menuId=GM_registerMenuCommand('拖动时显示排行榜：'+(autoShow()?'开':'关'),()=>{
+      GM_setValue('autoShowOnDrag',!autoShow()); refreshDragMenu();
+    });
+  }
+  refreshDragMenu();
+  let pointerDrag=null;
+  function endPointer(){
+    const state=pointerDrag;
+    if(!state)return;
+    pointerDrag=null;
+    if(state.forced){
+      if(state.previous===null)state.element.removeAttribute('draggable');
+      else state.element.setAttribute('draggable',state.previous);
+    }
+    if(state.active)dragged=null;
+    state.row?.classList.remove('over');
+  }
+  function source(event){
+    if(event.target===host)return null;
+    const raw=event.composedPath()[0];
+    const el=raw instanceof Element?raw:raw?.parentElement;
+    if(!el || el.closest('input,textarea,select,button,[role="textbox"]') || el.isContentEditable)return null;
+    return el;
   }
   window.addEventListener('pointerdown',e=>{
-    restore();
-    if(e.button!==0 || e.target===host || !(e.target instanceof HTMLElement))return;
-    const element=e.target;
-    if(element.closest('input,textarea,select') || element.isContentEditable)return;
-    if(e.altKey || element.matches('img') || getComputedStyle(element).backgroundImage.startsWith('url(')){
-      forced={element,previous:element.getAttribute('draggable')}; element.draggable=true;
+    endPointer();
+    if(!e.isTrusted || !e.isPrimary || e.button!==0 || e.pointerType==='touch' || (panel.hidden && !autoShow()))return;
+    const el=source(e);
+    if(!el)return;
+    const element=el.closest('img,a[href],[draggable="true"]') || el;
+    const selected=window.getSelection();
+    const image=element.matches('img') || getComputedStyle(element).backgroundImage.startsWith('url(');
+    if(!image && !e.altKey && !element.matches('a[href],[draggable="true"]') &&
+       !(selected && !selected.isCollapsed && selected.containsNode(el,true)))return;
+    const forced=element instanceof HTMLElement && (image || e.altKey) && !element.draggable;
+    pointerDrag={element,id:e.pointerId,x:e.clientX,y:e.clientY,forced,previous:element.getAttribute('draggable')};
+    if(forced)element.draggable=true;
+  },true);
+  window.addEventListener('pointermove',e=>{
+    const state=pointerDrag;
+    if(!state || e.pointerId!==state.id || !e.isTrusted)return;
+    if(!(e.buttons&1) || (panel.hidden && !autoShow())){endPointer();return;}
+    if(!state.active){
+      if(Math.hypot(e.clientX-state.x,e.clientY-state.y)<9)return;
+      state.active=true; moving=null;dragged=capture(state.element);
+      if(panel.hidden)open();
     }
+    const hit=root.elementFromPoint(e.clientX,e.clientY);
+    const row=hit?.closest('article');
+    if(state.row!==row){state.row?.classList.remove('over');row?.classList.add('over');state.row=row;}
   },true);
-  window.addEventListener('pointerup',restore,true);
-  window.addEventListener('pointercancel',restore,true);
+  window.addEventListener('pointerup',e=>{
+    const state=pointerDrag;
+    if(!state || e.pointerId!==state.id)return;
+    if(state.active && e.isTrusted && !panel.hidden && document.elementFromPoint(e.clientX,e.clientY)===host){
+      const hit=root.elementFromPoint(e.clientX,e.clientY);
+      const row=hit?.closest('article');
+      if(row)row.ondrop({target:hit,clientX:e.clientX,preventDefault(){},stopPropagation(){}});
+    }
+    endPointer();
+  },true);
+  window.addEventListener('pointercancel',endPointer,true);
+  window.addEventListener('blur',endPointer);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')endPointer();},true);
   window.addEventListener('dragstart',e=>{
-    const element=e.target instanceof Element ? e.target : e.target?.parentElement;
-    if(!e.isTrusted || !element || element===host || element.closest('input,textarea') || element.isContentEditable)return;
-    moving=null; dragged=capture(element); open();
+    if(!e.isTrusted || (panel.hidden && !autoShow()))return;
+    const element=source(e);
+    if(!element)return;
+    moving=null;dragged=capture(element);
+    if(panel.hidden)open();
+    // A native drag sends pointercancel. Preserve its payload through that event.
+    if(pointerDrag)pointerDrag.active=false;
   },true);
-  window.addEventListener('dragend',()=>{restore(); dragged=moving=null; clearMarker(panel); panel.querySelectorAll('.over').forEach(row=>row.classList.remove('over'));},true);
+  window.addEventListener('dragend',()=>{endPointer();dragged=moving=null;clearMarker(panel);panel.querySelectorAll('.over').forEach(row=>row.classList.remove('over'));},true);
   window.addEventListener('focus',()=>{if(!panel.hidden)render();});
   root.querySelector('#save').onclick=async()=>{
     const author=prompt('导出署名（留空可匿名）',GM_getValue('author',''));
