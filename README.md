@@ -1,8 +1,19 @@
-# 从夯到拉 · 网页拖拽排行榜
+# 从夯到拉 · 拖拽排行榜
 
 把网页上的封面、表情包或一句选中的文字拖进等级栏，就能做一张自己的排行榜。拿不准放哪一级的图片可以先放在候选区，排好后再导出带署名的 PNG。
 
-## 安装
+## Windows 高清桌面版
+
+**[下载 Windows x64 高清版 ZIP](https://github.com/donwww/drag-tier-ranking/releases/download/desktop-v1.1.0/DragTier-Windows-x64-HD.zip)** · [查看发布说明](https://github.com/donwww/drag-tier-ranking/releases/tag/desktop-v1.1.0)
+
+1. 完整解压 ZIP，双击 `DragTier.exe` 启动。请将同目录的 DLL 和 `app` 文件夹一起保留。若提示缺少运行库，可安装微软的 [Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+2. 从资源管理器或浏览器把图片拖到目标等级。要一次添加多张本地图片，点击「导入图片」，素材会进入底部候选区。
+3. 点击「置顶」可在切换到浏览器后继续看到排行榜，方便跨窗口拖图。再次点击「已置顶」即可取消。程序会记住你的选择。
+4. 排好后点击「导出 PNG」，输入可选署名，再选择保存位置。桌面版适配高 DPI 屏幕，新导入图片的缩略图最长边为 1024 像素，常规榜单以两倍像素密度导出。
+
+桌面版与浏览器脚本分别保存榜单。桌面数据位于 `%LOCALAPPDATA%\DragTierRanking\WebView2`。从旧桌面版升级时，先退出旧程序，解压新版后启动，即可继续编辑已有榜单。
+
+## 浏览器油猴版安装
 
 1. 在桌面浏览器中安装 [Tampermonkey](https://www.tampermonkey.net/)。
 2. 打开 [安装排行榜脚本](https://raw.githubusercontent.com/donwww/drag-tier-ranking/main/drag-tier.user.js)，在 Tampermonkey 的安装页确认。若浏览器只显示源码，可下载该文件，再从 Tampermonkey 管理面板的「实用工具」导入。
